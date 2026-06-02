@@ -14,13 +14,16 @@ target("madlions-sdk")
     add_linkdirs("lib/x64")
 
     add_links("hidapi")
+    add_links("rtmidi")
 
     if is_plat("windows") then
         add_syslinks("setupapi")
+        add_syslinks("winmm")
     end
 
     after_build(function (target)
         import("core.base.option")
         local buildir = target:targetdir()
         os.cp("lib/x64/hidapi.dll", buildir)
+        os.cp("lib/x64/rtmidi.dll", buildir)
     end)
