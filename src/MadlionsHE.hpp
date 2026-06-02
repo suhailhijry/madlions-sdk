@@ -398,8 +398,10 @@ inline bool MadLionsHE::poll(int timeoutMs) {
     uint8_t response[33];
     int len = m_device->read(response, sizeof(response), timeoutMs);
     if (len < 27) {
-        // Device may have disconnected
-        stop();
+        // timeoutMs==0 means non-blocking: short read is just "no data yet"
+        if (timeoutMs > 0) {
+            stop();   // only disconnect on a blocking timeout
+        }
         return false;
     }
 
