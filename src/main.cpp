@@ -10,7 +10,6 @@
 #include <thread>
 #include <chrono>
 
-// ---------- Key to MIDI note mapping ----------
 std::map<uint16_t, uint8_t> keyToNote = {
     { MadLions::KEY_W,               60 },  // C3
     { MadLions::KEY_3,               61 },
@@ -29,25 +28,15 @@ std::map<uint16_t, uint8_t> keyToNote = {
     { MadLions::KEY_P,               74 },
     { MadLions::KEY_MINUS,           75 },
     { MadLions::KEY_BRACKET_LEFT,    76 },
-    // ... extend as needed
 };
-
-inline uint8_t floatToVelocity(float val) {
-    if (val <= 0.1) return 0;
-    int v = static_cast<int>(val * 127.0f);
-    return static_cast<uint8_t>(std::min(127, std::max(0, v)));
-}
 
 int main() {
     try {
-        // ----- Keyboard setup -----
         auto backend = std::make_unique<MadLions::HidApiDevice>();
         MadLions::MadLionsHE keyboard(std::move(backend));
 
-        // ----- MIDI output -----
         RtMidiOut midiOut;
 
-        // List all available output ports
         unsigned int nPorts = midiOut.getPortCount();
         if (nPorts == 0) {
             std::cerr << "No MIDI output ports found. Is loopMIDI running?\n";
@@ -59,7 +48,6 @@ int main() {
             std::cout << i << ": " << midiOut.getPortName(i) << '\n';
         }
 
-        // Find the port named "MadLions MIDI" (case-insensitive)
         const std::string target = "madlions midi";
         int portToOpen = -1;
         for (unsigned int i = 0; i < nPorts; ++i) {
@@ -81,14 +69,11 @@ int main() {
         midiOut.openPort(portToOpen);
         std::cout << "Connected to '" << midiOut.getPortName(portToOpen) << "'\n";
 
-        // ---- User‑configurable thresholds & velocity range ----
-        const float MIN_THRESHOLD = 0.1f;   // ignore anything lighter
+        // ignore anything lighter 0.1f, this is because HAL effect keyboards may sometimes trigger with really low values even if the user is not pressing the key
+        const float MIN_THRESHOLD = 0.1f;   
         const int   VELOCITY_MIN  = 10;
         const int   VELOCITY_MAX  = 100;
 
-        // ---- Helper: map analog position to MIDI velocity using a power curve ----
-        // pow(val, 0.5) gives more velocity at lower positions: 
-        //   position 0.15 → velocity 38, 0.3 → 54, 0.5 → 70, 0.7 → 83, 0.9 → 95
         auto analogToVelocity = [&](float val) -> uint8_t {
             if (val < MIN_THRESHOLD) return 0;
             if (val > 1.0f) val = 1.0f;
@@ -97,11 +82,9 @@ int main() {
             return static_cast<uint8_t>(std::min(127, std::max(VELOCITY_MIN, v)));
         };
 
-        // ---- Keyboard callback -----
         std::unordered_set<uint16_t> activeNotes;
 
         keyboard.start([&](const std::unordered_map<uint16_t, float>& keys) {
-            // Debug: print key names with code and value
             for (auto& [code, val] : keys) {
                 if (val > 0.0f) {
                     std::cout << "Keycode: 0x" << std::hex << code 
@@ -112,7 +95,6 @@ int main() {
                 }
             }
 
-            // 1. Determine which mapped keys are above the minimum threshold
             std::unordered_set<uint16_t> currentMappedKeys;
             for (const auto& [code, val] : keys) {
                 if (keyToNote.count(code) && val >= MIN_THRESHOLD) {
@@ -120,7 +102,6 @@ int main() {
                 }
             }
 
-            // 2. Note Off for released keys
             for (uint16_t code : activeNotes) {
                 if (currentMappedKeys.find(code) == currentMappedKeys.end()) {
                     std::array<uint8_t, 3> msg = {0x80, keyToNote[code], 0};
@@ -128,17 +109,14 @@ int main() {
                 }
             }
 
-            // 3. Note On / Poly aftertouch for active keys
             for (uint16_t code : currentMappedKeys) {
                 float val = keys.at(code);
 
                 if (activeNotes.find(code) == activeNotes.end()) {
-                    // First press → Note On with velocity from position curve
                     uint8_t velocity = analogToVelocity(val);
                     std::array<uint8_t, 3> msg = {0x90, keyToNote[code], velocity};
                     midiOut.sendMessage(msg.data(), msg.size());
                 } else {
-                    // Held → Polyphonic aftertouch based on current position
                     uint8_t pressure = static_cast<uint8_t>(std::min(127.0f, val * 127.0f));
                     std::array<uint8_t, 3> polyAT = {static_cast<uint8_t>(0xA0), keyToNote[code], pressure};
                     midiOut.sendMessage(polyAT.data(), polyAT.size());
@@ -151,7 +129,6 @@ int main() {
         std::cout << "MadLions MIDI bridge running. Press Ctrl+C to exit.\n";
         while (true) {
             if (!keyboard.poll(0)) {
-                // No data ready — short sleep then retry
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
             }
         }

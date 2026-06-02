@@ -11,11 +11,7 @@ namespace MadLions {
 
 class HidApiDevice : public IMadLionsHID {
 public:
-    /// Construct by opening the first MadLions analog interface.
-    /// Throws std::runtime_error if no device is found or opening fails.
-    HidApiDevice()
-    {
-        // 1. Enumerate all HID devices
+    HidApiDevice() {
         hid_device_info* devs = hid_enumerate(0x373b, 0x0);
         if (!devs) {
             throw std::runtime_error("No HID devices found with VID 0x373b");
@@ -23,7 +19,6 @@ public:
 
         std::string targetPath;
         for (hid_device_info* d = devs; d != nullptr; d = d->next) {
-            // Check if this device has the analog collection
             if (d->usage_page == 0xFF60 && d->usage == 0x61) {
                 targetPath = d->path;
                 break;
@@ -35,20 +30,18 @@ public:
             throw std::runtime_error("No analog interface found (usagePage 0xFF60, usage 0x61)");
         }
 
-        // 2. Open the device by path
         m_handle = hid_open_path(targetPath.c_str());
         if (!m_handle) {
             throw std::runtime_error("Failed to open device at path: " + targetPath);
         }
 
-        // 3. Retrieve VID/PID (already known, but consistent)
         hid_device_info* info = hid_get_device_info(m_handle);
         if (info) {
             m_vendorId = info->vendor_id;
             m_productId = info->product_id;
         } else {
             m_vendorId = 0x373b;
-            m_productId = 0x0;   // placeholder
+            m_productId = 0x0;
         }
     }
 
@@ -57,7 +50,6 @@ public:
     }
 
     bool open() override {
-        // Already opened by constructor
         return (m_handle != nullptr);
     }
 
@@ -87,6 +79,6 @@ private:
     uint16_t m_productId = 0;
 };
 
-} // namespace MadLions
+}
 
 #endif
